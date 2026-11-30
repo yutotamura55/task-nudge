@@ -206,9 +206,13 @@ class ReminderEngineTest {
         clock.advance(Duration.ofHours(12)) // 22:00
         engine.evaluate()
         assertEquals(night, gateway.taskId)
+        val token = gateway.visibleToken
+        // Past the end of the notification hours, the shown reminder is kept rather than replaced.
         clock.advance(Duration.ofMinutes(30)); engine.evaluate()
         assertEquals(listOf(night), db.dao().activeReminders().map { it.taskId })
-        assertNotNull(gateway.visibleToken)
+        assertEquals(token, gateway.visibleToken)
+        assertEquals(1, gateway.posts)
+        assertEquals(0, gateway.cancels)
     }
     @Test fun ordinaryTaskKeepsTheNotificationHoursAtNight() = runTest {
         repo.saveTask(null, "首")
