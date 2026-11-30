@@ -244,6 +244,14 @@ class ReminderEngineTest {
         engine.evaluate()
         assertEquals(clock.instant().plus(Duration.ofMinutes(30)), scheduler.nextAlarm)
     }
+    @Test fun nightOnlyReminderIsReevaluatedAtMidnightWithALongInterval() = runTest {
+        repo.saveSettings(ReminderSettings(9, 21, 120))
+        repo.saveTask(null, "歯を磨く", nightOnly = true)
+        clock.advance(Duration.ofMinutes(13 * 60 + 30)) // 23:30
+        engine.evaluate()
+        assertEquals(1, gateway.posts)
+        assertEquals(Instant.parse("2026-10-01T15:00:00Z"), scheduler.nextAlarm)
+    }
     @Test fun editingNightOnlyIsSaved() = runTest {
         val id = repo.saveTask(null, "歯を磨く", nightOnly = true)
         assertTrue(repo.snapshots.first().tasks.single().nightOnly)

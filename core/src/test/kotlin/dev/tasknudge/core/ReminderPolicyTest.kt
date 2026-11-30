@@ -249,6 +249,15 @@ class ReminderPolicyTest {
         assertFalse(ReminderPolicy.isWithinHours(ReminderTask(1, now, nightOnly = true), now, zone, settings))
     }
 
+    @Test fun taskHoursRejectInvalidSettingsForNightOnlyTasksToo() {
+        val invalid = ReminderSettings(21, 9, 30)
+        for (nightOnly in listOf(false, true)) {
+            val task = ReminderTask(1, now, nightOnly = nightOnly)
+            val result = runCatching { ReminderPolicy.isWithinHours(task, now, zone, invalid) }
+            assertTrue("nightOnly=$nightOnly", result.exceptionOrNull() is IllegalArgumentException)
+        }
+    }
+
     private fun select(tasks: List<ReminderTask>, at: Instant = now): Long? =
         ReminderPolicy.select(tasks, at, zone, settings, null)
 }

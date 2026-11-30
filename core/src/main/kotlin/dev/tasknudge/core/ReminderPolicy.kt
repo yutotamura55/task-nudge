@@ -99,8 +99,10 @@ object ReminderPolicy {
     }
 
     /** Night-only tasks use the night hours; every other task uses the notification hours in [settings]. */
-    fun isWithinHours(task: ReminderTask, now: Instant, zone: ZoneId, settings: ReminderSettings): Boolean =
-        if (task.nightOnly) isNight(now, zone) else isWithinHours(now, zone, settings)
+    fun isWithinHours(task: ReminderTask, now: Instant, zone: ZoneId, settings: ReminderSettings): Boolean {
+        validateSettings(settings)
+        return if (task.nightOnly) isNight(now, zone) else isWithinHours(now, zone, settings)
+    }
 
     fun isNight(now: Instant, zone: ZoneId): Boolean = now.atZone(zone).hour >= NIGHT_START_HOUR
 }
