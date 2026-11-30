@@ -17,6 +17,7 @@ data class BackupTask(
     val archived: Boolean,
     val snoozedUntil: Instant?,
     val completions: List<BackupCompletion>,
+    val nightOnly: Boolean = false,
 )
 
 data class BackupCompletion(val completedAt: Instant, val localDate: LocalDate)

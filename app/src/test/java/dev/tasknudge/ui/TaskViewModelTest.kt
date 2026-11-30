@@ -46,10 +46,10 @@ class TaskViewModelTest {
     }
     @Test fun validationMessagesStateTheAcceptedRanges() = runTest(dispatcher) {
         val repo = FakeRepository(); val vm = TaskViewModel(repo)
-        vm.saveTask(null, " ", "0"); runCurrent()
+        vm.saveTask(null, TaskDraft(" ", "0")); runCurrent()
         assertEquals("タイトルは1〜100文字で入力してください", vm.state.value.titleError)
         assertEquals("繰り返しは1〜365日の整数で入力してください", vm.state.value.recurrenceError)
-        vm.saveTask(null, "首", "0", hourly = true); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "0", hourly = true)); runCurrent()
         assertNull(vm.state.value.titleError)
         assertEquals("繰り返しは1〜24時間の整数で入力してください", vm.state.value.recurrenceError)
         for ((text, message) in listOf(
@@ -178,29 +178,34 @@ class TaskViewModelTest {
     }
     @Test fun titleOnlyAddTrimsAndDefaultsToDaily() = runTest(dispatcher) {
         val repo = FakeRepository(); val vm = TaskViewModel(repo)
-        vm.saveTask(null, " 首のストレッチ ", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft(" 首のストレッチ ", "1")); runCurrent()
         assertEquals(SavedInput(null, "首のストレッチ", 1), repo.saved.single())
         assertEquals(1L, vm.savedTaskId)
         assertFalse(vm.state.value.saving)
     }
     @Test fun editingKeepsTaskIdentityAndRecurrence() = runTest(dispatcher) {
         val repo = FakeRepository(); val vm = TaskViewModel(repo)
-        vm.saveTask(9, "腕", "3"); runCurrent()
+        vm.saveTask(9, TaskDraft("腕", "3")); runCurrent()
         assertEquals(SavedInput(9, "腕", 3), repo.saved.single())
         assertEquals(9L, vm.savedTaskId)
     }
     @Test fun hourlyRecurrenceUsesHoursAndRejectsOutOfRangeInput() = runTest(dispatcher) {
         val repo = FakeRepository(); val vm = TaskViewModel(repo)
-        vm.saveTask(null, "水を飲む", "25", hourly = true); runCurrent()
+        vm.saveTask(null, TaskDraft("水を飲む", "25", hourly = true)); runCurrent()
         assertNotNull(vm.state.value.recurrenceError)
         assertTrue(repo.saved.isEmpty())
-        vm.saveTask(null, "水を飲む", "2", hourly = true); runCurrent()
+        vm.saveTask(null, TaskDraft("水を飲む", "2", hourly = true)); runCurrent()
         assertEquals(SavedInput(null, "水を飲む", 1, 2), repo.saved.single())
+    }
+    @Test fun nightOnlyChoiceIsPassedToTheRepository() = runTest(dispatcher) {
+        val repo = FakeRepository(); val vm = TaskViewModel(repo)
+        vm.saveTask(null, TaskDraft("歯を磨く", "1", nightOnly = true)); runCurrent()
+        assertEquals(SavedInput(null, "歯を磨く", 1, nightOnly = true), repo.saved.single())
     }
     @Test fun rejectsBlankAndLongTitlesBeforeWriting() = runTest(dispatcher) {
         val repo = FakeRepository(); val vm = TaskViewModel(repo)
         for (title in listOf("  ", "a".repeat(101))) {
-            vm.saveTask(null, title, "1"); runCurrent()
+            vm.saveTask(null, TaskDraft(title, "1")); runCurrent()
             assertNotNull(vm.state.value.titleError)
         }
         assertTrue(repo.saved.isEmpty())
@@ -208,14 +213,14 @@ class TaskViewModelTest {
     @Test fun rejectsMalformedOrOutOfRangeRecurrence() = runTest(dispatcher) {
         val repo = FakeRepository(); val vm = TaskViewModel(repo)
         for (days in listOf("", "1.5", "0", "366", "999999999999")) {
-            vm.saveTask(null, "腰", days); runCurrent()
+            vm.saveTask(null, TaskDraft("腰", days)); runCurrent()
             assertNotNull(vm.state.value.recurrenceError)
         }
         assertTrue(repo.saved.isEmpty())
     }
     @Test fun preventsDuplicateWritesDuringSuspendedSave() = runTest(dispatcher) {
         val repo = FakeRepository().apply { gate = CompletableDeferred() }; val vm = TaskViewModel(repo)
-        vm.saveTask(null, "首", "1"); vm.saveTask(null, "首", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1")); vm.saveTask(null, TaskDraft("首", "1")); runCurrent()
         assertTrue(vm.state.value.saving)
         assertEquals(1, repo.saved.size)
         repo.gate!!.complete(Unit); runCurrent()
@@ -223,10 +228,10 @@ class TaskViewModelTest {
     }
     @Test fun committedAddCannotBeResubmittedWhileDisplayDataIsDelayed() = runTest(dispatcher) {
         val repo = FakeRepository().apply { publishSaves = false }; val vm = TaskViewModel(repo)
-        vm.saveTask(null, "首", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1")); runCurrent()
         assertFalse(vm.state.value.saving)
         assertEquals(1L, vm.savedTaskId)
-        vm.saveTask(null, "首", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1")); runCurrent()
         assertEquals(1, repo.saved.size)
         repo.publishPending(); runCurrent()
         assertFalse(vm.state.value.saving)
@@ -235,7 +240,7 @@ class TaskViewModelTest {
     @Test fun editCommitDoesNotWaitForMatchingObservedFields() = runTest(dispatcher) {
         val repo = FakeRepository().apply { publishSaves = false }; val vm = TaskViewModel(repo)
         repo.data.emit(AppSnapshot(listOf(task(1)), ReminderSettings(), false)); runCurrent()
-        vm.saveTask(1, "腕", "3"); runCurrent()
+        vm.saveTask(1, TaskDraft("腕", "3")); runCurrent()
         assertFalse(vm.state.value.saving)
         assertEquals(1L, vm.savedTaskId)
         repo.publishPending(); runCurrent()
@@ -244,7 +249,7 @@ class TaskViewModelTest {
     }
     @Test fun leavingOriginEditorInvalidatesSuspendedSaveNavigation() = runTest(dispatcher) {
         val repo = FakeRepository().apply { gate = CompletableDeferred() }; val vm = TaskViewModel(repo)
-        vm.saveTask(null, "首", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1")); runCurrent()
         vm.beginScreenSession() // Leaving A and opening B starts a different feedback session.
         repo.gate!!.complete(Unit); runCurrent()
         assertNull(vm.savedTaskId)
@@ -253,7 +258,7 @@ class TaskViewModelTest {
     }
     @Test fun leavingCommittedEditorDoesNotDeliverResultToNewScreen() = runTest(dispatcher) {
         val repo = FakeRepository().apply { publishSaves = false }; val vm = TaskViewModel(repo)
-        vm.saveTask(null, "首", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1")); runCurrent()
         vm.beginScreenSession()
         repo.publishPending(); runCurrent()
         assertNull(vm.savedTaskId)
@@ -261,24 +266,24 @@ class TaskViewModelTest {
     }
     @Test fun repositoryFailureIsVisibleAndCanRetry() = runTest(dispatcher) {
         val repo = FakeRepository().apply { fail = true }; val vm = TaskViewModel(repo)
-        vm.saveTask(null, "首", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1")); runCurrent()
         assertNotNull((vm.state.value.operation.state as? OperationState.Failed)?.message)
         assertNull(vm.savedTaskId)
         assertFalse(vm.state.value.saving)
         repo.fail = false
-        vm.saveTask(null, "首", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1")); runCurrent()
         assertNull((vm.state.value.operation.state as? OperationState.Failed)?.message)
         assertEquals(1L, vm.savedTaskId)
     }
     @Test fun observationFailureAroundCommitDoesNotOfferDuplicateSaveRetry() = runTest(dispatcher) {
         val repo = FakeRepository().apply { gate = CompletableDeferred(); publishSaves = false }
         val vm = TaskViewModel(repo)
-        vm.saveTask(null, "首", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1")); runCurrent()
         repo.observationFailures.emit(Unit); runCurrent()
         repo.gate!!.complete(Unit); runCurrent()
         assertEquals(1L, vm.savedTaskId)
         assertFalse(vm.state.value.saving)
-        vm.saveTask(null, "首", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1")); runCurrent()
         assertEquals(1, repo.saved.size)
     }
     @Test fun settingsCommitBelongsToItsOriginatingScreenAcrossNavigation() = runTest(dispatcher) {
@@ -286,7 +291,7 @@ class TaskViewModelTest {
         val vm = TaskViewModel(repo)
         vm.saveSettings("0", "24", 120); runCurrent()
         vm.beginScreenSession()
-        vm.saveTask(null, "new draft", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("new draft", "1")); runCurrent()
         repo.settingsGate!!.complete(Unit); runCurrent()
         assertFalse(vm.settingsSaved)
         assertEquals(SavedInput(null, "new draft", 1), repo.saved.single())
@@ -302,7 +307,7 @@ class TaskViewModelTest {
             val gate = CompletableDeferred<Unit>()
             val repo = FakeRepository().apply { this.gate = gate; settingsGate = gate; failAfterGate = true }
             val vm = TaskViewModel(repo)
-            if (settings) vm.saveSettings("0", "24", 120) else vm.saveTask(null, "首", "1")
+            if (settings) vm.saveSettings("0", "24", 120) else vm.saveTask(null, TaskDraft("首", "1"))
             runCurrent(); vm.beginScreenSession()
             gate.complete(Unit); runCurrent()
             assertNull((vm.state.value.operation.state as? OperationState.Failed)?.message)
@@ -337,7 +342,7 @@ class TaskViewModelTest {
     @Test fun readRetryRecoversCommittedTaskAndKeepsOneSubscription() = runTest(dispatcher) {
         val repo = FakeRepository().apply { publishSaves = false }
         val vm = TaskViewModel(repo)
-        vm.saveTask(null, "首", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1")); runCurrent()
         repo.observationFailures.emit(Unit); runCurrent()
         assertTrue(vm.state.value.observation.status is ObservationStatus.Failed)
         assertEquals(1L, vm.savedTaskId)
@@ -353,9 +358,9 @@ class TaskViewModelTest {
         val repo = FakeRepository(emitFailure = true).apply { fail = true }
         val vm = TaskViewModel(repo); runCurrent()
         vm.beginScreenSession()
-        vm.saveTask(null, "", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("", "1")); runCurrent()
         assertTrue(vm.state.value.observation.status is ObservationStatus.Failed)
-        vm.saveTask(null, "首", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1")); runCurrent()
         vm.dismissOperationError(vm.state.value.operation.sessionId)
         assertEquals(OperationState.Idle, vm.state.value.operation.state)
         assertTrue(vm.state.value.observation.status is ObservationStatus.Failed)
@@ -367,7 +372,7 @@ class TaskViewModelTest {
     @Test fun delayedCommittedDataDoesNotBlockANewScreenCommand() = runTest(dispatcher) {
         val repo = FakeRepository().apply { publishSaves = false }
         val vm = TaskViewModel(repo)
-        vm.saveTask(null, "首", "1"); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1")); runCurrent()
         vm.beginScreenSession()
         vm.saveSettings("0", "24", 120); runCurrent()
         assertTrue(vm.settingsSaved)
@@ -388,20 +393,20 @@ class TaskViewModelTest {
     @Test fun restoringSameSessionKeepsSuspendedAndCommittedOperationOwnership() = runTest(dispatcher) {
         val repo = FakeRepository().apply { gate = CompletableDeferred(); publishSaves = false }
         val vm = TaskViewModel(repo); val owner = vm.beginScreenSession()
-        vm.saveTask(null, "首", "1", owner); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1"), owner); runCurrent()
         assertEquals(owner, vm.beginScreenSession(owner))
         assertTrue(vm.state.value.saving)
         repo.gate!!.complete(Unit); runCurrent()
         assertEquals(owner, vm.beginScreenSession(owner))
         vm.consumeOperation(owner)
-        vm.saveTask(null, "首", "1", owner); runCurrent()
+        vm.saveTask(null, TaskDraft("首", "1"), owner); runCurrent()
         assertEquals(1L, vm.savedTaskId)
         assertEquals(1, repo.saved.size)
     }
     @Test fun staleUiCallbackCannotStartACommandOnNewScreen() = runTest(dispatcher) {
         val repo = FakeRepository(); val vm = TaskViewModel(repo)
         val old = vm.beginScreenSession(); val current = vm.beginScreenSession()
-        vm.saveTask(null, "首", "1", old); vm.saveSettings("0", "24", 120, old)
+        vm.saveTask(null, TaskDraft("首", "1"), old); vm.saveSettings("0", "24", 120, old)
         vm.completeTask(1, old); vm.setArchived(1, true, old); runCurrent()
         assertTrue(repo.saved.isEmpty()); assertTrue(repo.settings.isEmpty())
         assertEquals(ScreenOperation(current), vm.state.value.operation)
@@ -427,7 +432,9 @@ private val TaskViewModel.savedTaskId: Long?
 private val TaskViewModel.settingsSaved: Boolean
     get() = state.value.operation.state == OperationState.Committed(OperationResult.SettingsSaved)
 
-private data class SavedInput(val id: Long?, val title: String, val days: Int, val hours: Int? = null)
+private data class SavedInput(
+    val id: Long?, val title: String, val days: Int, val hours: Int? = null, val nightOnly: Boolean = false,
+)
 private fun task(id: Long) = TaskSnapshot(id, "首", 1, false, Instant.EPOCH, null, emptyList())
 private class FakeRepository(emitFailure: Boolean = false) : TaskRepository {
     val data = MutableSharedFlow<AppSnapshot>(replay = 1)
@@ -453,12 +460,16 @@ private class FakeRepository(emitFailure: Boolean = false) : TaskRepository {
     var fail = false
     var publishSaves = true
     var pending: TaskSnapshot? = null
-    override suspend fun saveTask(id: Long?, title: String, recurrenceDays: Int, recurrenceHours: Int?): Long {
+    override suspend fun saveTask(
+        id: Long?, title: String, recurrenceDays: Int, recurrenceHours: Int?, nightOnly: Boolean,
+    ): Long {
         if (fail) error("disk")
-        saved += SavedInput(id, title, recurrenceDays, recurrenceHours); gate?.await()
+        saved += SavedInput(id, title, recurrenceDays, recurrenceHours, nightOnly); gate?.await()
         if (failAfterGate) error("disk")
         val savedId = id ?: 1
-        pending = task(savedId).copy(title = title, recurrenceDays = recurrenceDays, recurrenceHours = recurrenceHours)
+        pending = task(savedId).copy(
+            title = title, recurrenceDays = recurrenceDays, recurrenceHours = recurrenceHours, nightOnly = nightOnly,
+        )
         if (publishSaves) publishPending()
         return savedId
     }

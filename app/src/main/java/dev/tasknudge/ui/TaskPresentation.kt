@@ -1,6 +1,7 @@
 package dev.tasknudge.ui
 
 import androidx.compose.runtime.saveable.Saver
+import dev.tasknudge.core.NIGHT_START_HOUR
 import dev.tasknudge.data.TaskSnapshot
 import dev.tasknudge.data.reminderTask
 import java.time.Duration
@@ -21,6 +22,9 @@ fun taskStatus(task: TaskSnapshot, now: Instant, zone: ZoneId): String {
     task.snoozedUntil?.takeIf { rules.isSnoozed(now) }?.let { return "保留中・${formatDateTime(it, zone)}まで" }
     return "実行できます"
 }
+
+/** Null for an ordinary task. */
+fun nightOnlyLabel(task: TaskSnapshot): String? = if (task.nightOnly) "夜だけ通知（${NIGHT_START_HOUR}〜24時）" else null
 
 fun taskCanComplete(task: TaskSnapshot, now: Instant, zone: ZoneId): Boolean =
     !task.archived && task.reminderTask(now.atZone(zone).toLocalDate()).canComplete(now)

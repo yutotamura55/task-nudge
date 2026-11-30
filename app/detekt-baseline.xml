@@ -4,10 +4,10 @@
   <CurrentIssues>
     <ID>CognitiveComplexMethod:TaskBulkEditorScreen.kt$@Composable private fun NonWrappingBulkInput(value: String, onValueChange: (String) -&gt; Unit)</ID>
     <ID>CognitiveComplexMethod:TaskDetailScreen.kt$@Composable fun TaskDetailScreen(task: TaskSnapshot, canSubmit: Boolean, now: Instant, zone: ZoneId, actions: TaskDetailActions)</ID>
-    <ID>CognitiveComplexMethod:TaskEditorScreen.kt$@Composable fun TaskEditorScreen(task: TaskSnapshot?, state: TaskUiState, onSave: (String, String, Boolean) -&gt; Unit)</ID>
+    <ID>CognitiveComplexMethod:TaskEditorScreen.kt$@Composable fun TaskEditorScreen(task: TaskSnapshot?, state: TaskUiState, onSave: (TaskDraft) -&gt; Unit)</ID>
     <ID>CognitiveComplexMethod:TaskListScreen.kt$@Composable fun TaskListScreen(content: TaskListContent, actions: TaskListActions)</ID>
     <ID>CognitiveComplexMethod:TaskNudgeApp.kt$@Composable fun TaskNudgeApp( repository: TaskRepository, notificationsEnabled: Boolean, onEnableNotifications: () -&gt; Unit, initialTaskId: Long? = null, clock: Clock = Clock.systemUTC(), zoneProvider: () -&gt; ZoneId = { ZoneId.systemDefault() }, exactAlarmAccessGranted: Boolean = true, onEnableExactAlarm: () -&gt; Unit = {}, )</ID>
-    <ID>CyclomaticComplexMethod:TaskEditorScreen.kt$@Composable fun TaskEditorScreen(task: TaskSnapshot?, state: TaskUiState, onSave: (String, String, Boolean) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:TaskEditorScreen.kt$@Composable fun TaskEditorScreen(task: TaskSnapshot?, state: TaskUiState, onSave: (TaskDraft) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:TaskNudgeApp.kt$@Composable fun TaskNudgeApp( repository: TaskRepository, notificationsEnabled: Boolean, onEnableNotifications: () -&gt; Unit, initialTaskId: Long? = null, clock: Clock = Clock.systemUTC(), zoneProvider: () -&gt; ZoneId = { ZoneId.systemDefault() }, exactAlarmAccessGranted: Boolean = true, onEnableExactAlarm: () -&gt; Unit = {}, )</ID>
     <ID>EmptyElseBlock:ReminderEngineTest.kt$FakeGateway$if (failCancel) error("cancel")</ID>
     <ID>EmptyFunctionBlock:TaskViewModelTest.kt$FakeRepository${}</ID>

@@ -17,14 +17,15 @@
 
 ## ファイルの形式
 
-UTF-8 の JSON。最初の 2 つのキーは `format`（`task-nudge-backup`）と `version`（今は `1`）に固定する。
+UTF-8 の JSON。最初の 2 つのキーは `format`（`task-nudge-backup`）と `version`（今は `2`）に固定する。
+Issue #86 で version 2 にし、各タスクに `nightOnly` を足した。version 1 のファイルも読める。詳しくは `86-night-only-reminders.md` にある。
 こうしておくと、新しい版のファイルを、知らない項目を読む前に「新しい版」と判定できる。
 
 | キー | 内容 |
 | --- | --- |
 | `exportedAt` | 書き出した日時（ISO 8601）。読み込みでは書式だけ確かめる |
 | `settings` | `startHour`・`endHour`・`intervalMinutes` |
-| `tasks[]` | `title`・`recurrenceDays`・`recurrenceHours`（null 可）・`createdAt`・`archived`・`snoozedUntil`（null 可）・`completions[]` |
+| `tasks[]` | `title`・`recurrenceDays`・`recurrenceHours`（null 可）・`createdAt`・`archived`・`snoozedUntil`（null 可）・`nightOnly`（version 2 から）・`completions[]` |
 | `completions[]` | `completedAt`（ISO 8601）・`localDate`（`yyyy-MM-dd`） |
 
 次のものは含めない。

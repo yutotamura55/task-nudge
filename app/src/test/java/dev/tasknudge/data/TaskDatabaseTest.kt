@@ -90,7 +90,7 @@ class TaskDatabaseTest {
         val context = RuntimeEnvironment.getApplication()
         val name = "task2-persistence.db"
         context.deleteDatabase(name)
-        fun open() = Room.databaseBuilder(context, TaskDatabase::class.java, name).addMigrations(TaskDatabase.MIGRATION_1_2, TaskDatabase.MIGRATION_2_3).addCallback(TaskDatabase.initializeDefaults).allowMainThreadQueries().build()
+        fun open() = Room.databaseBuilder(context, TaskDatabase::class.java, name).addMigrations(TaskDatabase.MIGRATION_1_2, TaskDatabase.MIGRATION_2_3, TaskDatabase.MIGRATION_3_4).addCallback(TaskDatabase.initializeDefaults).allowMainThreadQueries().build()
         try {
             var stored = open()
             try {
@@ -127,7 +127,8 @@ class TaskDatabaseTest {
         } finally { old.close() }
         try {
             val upgraded = Room.databaseBuilder(context, TaskDatabase::class.java, name)
-                .addMigrations(TaskDatabase.MIGRATION_1_2, TaskDatabase.MIGRATION_2_3).allowMainThreadQueries().build()
+                .addMigrations(TaskDatabase.MIGRATION_1_2, TaskDatabase.MIGRATION_2_3, TaskDatabase.MIGRATION_3_4)
+                .allowMainThreadQueries().build()
             try {
                 assertEquals("首", upgraded.dao().task(7)?.title)
                 assertEquals(15, upgraded.dao().settings().intervalMinutes)
@@ -160,13 +161,52 @@ class TaskDatabaseTest {
         } finally { old.close() }
         try {
             val upgraded = Room.databaseBuilder(context, TaskDatabase::class.java, name)
-                .addMigrations(TaskDatabase.MIGRATION_2_3).allowMainThreadQueries().build()
+                .addMigrations(TaskDatabase.MIGRATION_2_3, TaskDatabase.MIGRATION_3_4).allowMainThreadQueries().build()
             try {
                 val task = upgraded.dao().taskWithCompletions(7)!!
                 assertNull(task.task.recurrenceHours)
                 assertEquals(1, task.completions.size)
                 assertTrue(upgraded.dao().insertCompletion(CompletionEntity(taskId = 7, completedAt = 2000, localDate = "2026-10-01")) > 0)
                 assertEquals(2, upgraded.dao().taskWithCompletions(7)!!.completions.size)
+            } finally { upgraded.close() }
+        } finally { context.deleteDatabase(name) }
+    }
+    @Test fun versionThreeDatabaseKeepsTasksAsOrdinaryTasks() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "task-nudge-migration-3-4.db"
+        context.deleteDatabase(name)
+        val old = context.openOrCreateDatabase(name, Application.MODE_PRIVATE, null)
+        try {
+            old.execSQL(
+                "CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, " +
+                    "recurrenceDays INTEGER NOT NULL, recurrenceHours INTEGER, createdAt INTEGER NOT NULL, " +
+                    "archived INTEGER NOT NULL, snoozedUntil INTEGER)",
+            )
+            old.execSQL("CREATE TABLE completions (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, taskId INTEGER NOT NULL, completedAt INTEGER NOT NULL, localDate TEXT NOT NULL, FOREIGN KEY(taskId) REFERENCES tasks(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            old.execSQL("CREATE INDEX index_completions_taskId ON completions (taskId)")
+            old.execSQL(
+                "CREATE UNIQUE INDEX index_completions_taskId_localDate_completedAt " +
+                    "ON completions (taskId, localDate, completedAt)",
+            )
+            old.execSQL("CREATE TABLE reminder_state (id INTEGER NOT NULL, lastNotifiedAt INTEGER, PRIMARY KEY(id))")
+            old.execSQL("CREATE TABLE active_reminders (notificationId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, taskId INTEGER NOT NULL, token TEXT NOT NULL, localDate TEXT NOT NULL, preparedAt INTEGER NOT NULL, deliveredAt INTEGER, FOREIGN KEY(taskId) REFERENCES tasks(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            old.execSQL("CREATE INDEX index_active_reminders_taskId ON active_reminders (taskId)")
+            old.execSQL("CREATE UNIQUE INDEX index_active_reminders_token ON active_reminders (token)")
+            old.execSQL("CREATE TABLE reminder_settings (id INTEGER NOT NULL, startHour INTEGER NOT NULL, endHour INTEGER NOT NULL, intervalMinutes INTEGER NOT NULL, permissionRequested INTEGER NOT NULL, PRIMARY KEY(id))")
+            old.execSQL("INSERT INTO tasks VALUES (7, '水を飲む', 1, 2, 100, 0, NULL)")
+            old.execSQL("INSERT INTO completions VALUES (1, 7, 1000, '2026-10-01')")
+            old.execSQL("INSERT INTO reminder_state VALUES (1, NULL)")
+            old.execSQL("INSERT INTO reminder_settings VALUES (1, 9, 21, 30, 0)")
+            old.version = 3
+        } finally { old.close() }
+        try {
+            val upgraded = Room.databaseBuilder(context, TaskDatabase::class.java, name)
+                .addMigrations(TaskDatabase.MIGRATION_3_4).allowMainThreadQueries().build()
+            try {
+                val task = upgraded.dao().taskWithCompletions(7)!!
+                assertFalse(task.task.nightOnly)
+                assertEquals(2, task.task.recurrenceHours)
+                assertEquals(1, task.completions.size)
             } finally { upgraded.close() }
         } finally { context.deleteDatabase(name) }
     }

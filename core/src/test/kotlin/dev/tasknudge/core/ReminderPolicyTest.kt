@@ -211,6 +211,44 @@ class ReminderPolicyTest {
         assertNull(select(listOf(ReminderTask(1, now, archived = true))))
     }
 
+    // Issue #86: a night-only task is notified from 21:00 until the end of the day, whatever the
+    // notification hours; other tasks keep the notification hours.
+    @Test fun nightOnlyTaskWaitsForNineInTheEveningInsideTheNotificationHours() {
+        val night = listOf(ReminderTask(1, now, nightOnly = true))
+        val allDay = ReminderSettings(0, 24, 30)
+        // 20:59 and 21:00 in Tokyo.
+        assertNull(ReminderPolicy.select(night, Instant.parse("2026-09-30T11:59:00Z"), zone, allDay, null))
+        assertEquals(1L, ReminderPolicy.select(night, Instant.parse("2026-09-30T12:00:00Z"), zone, allDay, null))
+    }
+
+    @Test fun nightOnlyTaskIsNotifiedUntilMidnightAfterTheNotificationHoursEnd() {
+        val tasks = listOf(ReminderTask(1, now.minusSeconds(86400)), ReminderTask(2, now, nightOnly = true))
+        // 23:59 in Tokyo; the default notification hours end at 21:00.
+        assertEquals(2L, select(tasks, Instant.parse("2026-09-30T14:59:00Z")))
+        // 00:00 the next day.
+        assertNull(select(tasks.drop(1), Instant.parse("2026-09-30T15:00:00Z")))
+    }
+
+    @Test fun nightOnlyTaskIsSkippedForAnOrdinaryTaskBeforeNine() {
+        val tasks = listOf(ReminderTask(1, now.minusSeconds(86400), nightOnly = true), ReminderTask(2, now))
+        assertEquals(2L, select(tasks))
+    }
+
+    @Test fun nightOnlyTaskStillRespectsTheGlobalCadence() {
+        val tasks = listOf(ReminderTask(1, now, nightOnly = true))
+        val at = Instant.parse("2026-09-30T13:00:00Z")
+        assertNull(ReminderPolicy.select(tasks, at, zone, settings, at.minusSeconds(1799)))
+    }
+
+    @Test fun taskHoursUseNightHoursOnlyForNightOnlyTasks() {
+        val lateSettings = ReminderSettings(9, 24, 30)
+        val at = Instant.parse("2026-09-30T13:00:00Z") // 22:00 in Tokyo
+        assertTrue(ReminderPolicy.isWithinHours(ReminderTask(1, now), at, zone, lateSettings))
+        assertFalse(ReminderPolicy.isWithinHours(ReminderTask(1, now), at, zone, settings))
+        assertTrue(ReminderPolicy.isWithinHours(ReminderTask(1, now, nightOnly = true), at, zone, settings))
+        assertFalse(ReminderPolicy.isWithinHours(ReminderTask(1, now, nightOnly = true), now, zone, settings))
+    }
+
     private fun select(tasks: List<ReminderTask>, at: Instant = now): Long? =
         ReminderPolicy.select(tasks, at, zone, settings, null)
 }

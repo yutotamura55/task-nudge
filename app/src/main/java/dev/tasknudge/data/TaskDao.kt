@@ -9,6 +9,8 @@ interface TaskDao {
     @Transaction @Query("SELECT * FROM tasks ORDER BY createdAt, id") suspend fun tasks(): List<TaskWithCompletions>
     @Transaction @Query("SELECT * FROM tasks WHERE id = :id") suspend fun taskWithCompletions(id: Long): TaskWithCompletions?
     @Query("SELECT * FROM tasks WHERE id = :id") suspend fun task(id: Long): TaskEntity?
+    @Query("SELECT EXISTS(SELECT 1 FROM tasks WHERE nightOnly = 1 AND archived = 0)")
+    suspend fun hasActiveNightOnlyTasks(): Boolean
     @Insert suspend fun insertTask(task: TaskEntity): Long
     @Update suspend fun updateTask(task: TaskEntity)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertCompletion(completion: CompletionEntity): Long

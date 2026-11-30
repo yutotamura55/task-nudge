@@ -28,14 +28,19 @@ class ReminderEngine(
         override val snapshots = combine(dao.observeTasks(), dao.observeSettings()) { tasks, settings ->
             AppSnapshot(tasks.map { it.snapshot() }, settings.core(), settings.permissionRequested)
         }
-        override suspend fun saveTask(id: Long?, title: String, recurrenceDays: Int, recurrenceHours: Int?): Long {
+        override suspend fun saveTask(
+            id: Long?, title: String, recurrenceDays: Int, recurrenceHours: Int?, nightOnly: Boolean,
+        ): Long {
             val input = validateTaskInput(title, recurrenceDays)
             require(recurrenceHours == null || recurrenceError(recurrenceHours, hourly = true) == null) { "Recurrence must be $hourlyRecurrenceRange hours" }
             return mutate(id) {
-                if (id == null) dao.insertTask(TaskEntity(title = input.title, recurrenceDays = input.recurrenceDays, recurrenceHours = recurrenceHours, createdAt = clock.millis()))
+                if (id == null) dao.insertTask(TaskEntity(title = input.title, recurrenceDays = input.recurrenceDays, recurrenceHours = recurrenceHours, createdAt = clock.millis(), nightOnly = nightOnly))
                 else {
                     val task = requireNotNull(dao.task(id)) { "Unknown task" }
-                    dao.updateTask(task.copy(title = input.title, recurrenceDays = input.recurrenceDays, recurrenceHours = recurrenceHours))
+                    dao.updateTask(task.copy(
+                        title = input.title, recurrenceDays = input.recurrenceDays,
+                        recurrenceHours = recurrenceHours, nightOnly = nightOnly,
+                    ))
                     id
                 }
             }
@@ -174,20 +179,29 @@ class ReminderEngine(
     private suspend fun scheduleNextEvaluationLocked(settings: ReminderSettings?) {
         val now = clock.instant()
         val next = if (settings == null) now.plus(Duration.ofMinutes(15))
-            else nextEvaluationAt(now, zoneProvider(), settings, dao.state().lastNotifiedAt)
+            else nextEvaluationAt(
+                now, zoneProvider(), settings, dao.state().lastNotifiedAt, dao.hasActiveNightOnlyTasks(),
+            )
         scheduler.scheduleWhileIdle(next)
     }
 
-    private fun nextEvaluationAt(now: Instant, zone: ZoneId, settings: ReminderSettings, lastNotifiedAt: Long?): Instant {
-        val local = now.atZone(zone)
-        if (!ReminderPolicy.isWithinHours(now, zone, settings)) {
-            val todayStart = local.toLocalDate().atTime(settings.startHour, 0).atZone(zone).toInstant()
-            return if (now.isBefore(todayStart)) todayStart else local.toLocalDate().plusDays(1)
-                .atTime(settings.startHour, 0).atZone(zone).toInstant()
+    /** With [nightOnlyTasks], the night hours count as notification hours too (Issue #86). */
+    private fun nextEvaluationAt(now: Instant, zone: ZoneId, settings: ReminderSettings, lastNotifiedAt: Long?, nightOnlyTasks: Boolean): Instant {
+        val nightOpen = nightOnlyTasks && ReminderPolicy.isNight(now, zone)
+        if (!ReminderPolicy.isWithinHours(now, zone, settings) && !nightOpen) {
+            val nextStart = nextStartOfHour(now, zone, settings.startHour)
+            return if (nightOnlyTasks) minOf(nextStart, nextStartOfHour(now, zone, NIGHT_START_HOUR)) else nextStart
         }
         val interval = Duration.ofMinutes(settings.intervalMinutes.toLong())
         val due = lastNotifiedAt?.let { Instant.ofEpochMilli(it).plus(interval) }
         return if (due != null && now.isBefore(due)) due else now.plus(interval)
+    }
+
+    /** The next time the local clock in [zone] reads [hour]:00 after [now], today or tomorrow. */
+    private fun nextStartOfHour(now: Instant, zone: ZoneId, hour: Int): Instant {
+        val date = now.atZone(zone).toLocalDate()
+        val today = date.atTime(hour, 0).atZone(zone).toInstant()
+        return if (now.isBefore(today)) today else date.plusDays(1).atTime(hour, 0).atZone(zone).toInstant()
     }
 
     suspend fun handleAction(taskId: Long, token: String, action: ReminderAction) = mutex.withLock {
@@ -280,8 +294,9 @@ class ReminderEngine(
 
     private fun isActiveValid(reminder: ActiveReminderEntity, task: TaskWithCompletions?, now: Instant, zone: ZoneId, settings: ReminderSettings): Boolean {
         val today = now.atZone(zone).toLocalDate()
-        return reminder.localDate == today.toString() && task != null &&
-            ReminderPolicy.isWithinHours(now, zone, settings) && task.reminderTask(today).isDue(now, today)
+        val rules = task?.reminderTask(today) ?: return false
+        return reminder.localDate == today.toString() &&
+            ReminderPolicy.isWithinHours(rules, now, zone, settings) && rules.isDue(now, today)
     }
 
     private fun cancelMatching(reminders: List<ActiveReminderEntity>) {

@@ -52,6 +52,7 @@ class BackupCodec(private val maxBytes: Long = MAX_BYTES) {
             writer.name(CREATED_AT).value(task.createdAt.toString())
             writer.name(ARCHIVED).value(task.archived)
             writer.name(SNOOZED_UNTIL).value(task.snoozedUntil?.toString())
+            writer.name(NIGHT_ONLY).value(task.nightOnly)
             writer.name(COMPLETIONS).beginArray()
             for (completion in task.completions) {
                 writer.beginObject()
@@ -87,14 +88,14 @@ class BackupCodec(private val maxBytes: Long = MAX_BYTES) {
         if (nextName() != VERSION) malformed()
         val version = readInt()
         if (version > CURRENT_VERSION) throw InvalidBackupException(BackupProblem.NEWER_VERSION)
-        if (version != CURRENT_VERSION) malformed()
+        if (version < FIRST_VERSION) malformed()
         var settings: ReminderSettings? = null
         var tasks: List<BackupTask>? = null
         readObject(setOf(EXPORTED_AT, SETTINGS, TASKS), begun = true) { name ->
             when (name) {
                 EXPORTED_AT -> readInstant()
                 SETTINGS -> settings = readSettings()
-                TASKS -> tasks = readTasks()
+                TASKS -> tasks = readTasks(version)
             }
         }
         return Backup(requireNotNull(settings), requireNotNull(tasks))
@@ -127,21 +128,23 @@ class BackupCodec(private val maxBytes: Long = MAX_BYTES) {
         return ReminderSettings(start, end, interval)
     }
 
-    private fun StrictJsonReader.readTasks(): List<BackupTask> {
+    private fun StrictJsonReader.readTasks(version: Int): List<BackupTask> {
         val tasks = mutableListOf<BackupTask>()
         readArray {
             if (tasks.size == MAX_BACKUP_TASKS) throw InvalidBackupException(BackupProblem.TOO_MANY_TASKS)
             val number = tasks.size + 1
-            tasks += try { readTask() } catch (invalid: DateTimeParseException) {
+            tasks += try { readTask(version) } catch (invalid: DateTimeParseException) {
                 throw InvalidBackupException(BackupProblem.DATE_TIME, number, invalid)
             }
         }
         return tasks
     }
 
-    private fun StrictJsonReader.readTask(): BackupTask {
+    /** Version 1 files have no [NIGHT_ONLY] key; their tasks are ordinary tasks. */
+    private fun StrictJsonReader.readTask(version: Int): BackupTask {
         var task = BackupTask("", 0, null, Instant.EPOCH, false, null, emptyList())
-        val names = setOf(TITLE, RECURRENCE_DAYS, RECURRENCE_HOURS, CREATED_AT, ARCHIVED, SNOOZED_UNTIL, COMPLETIONS)
+        val names = setOf(TITLE, RECURRENCE_DAYS, RECURRENCE_HOURS, CREATED_AT, ARCHIVED, SNOOZED_UNTIL, COMPLETIONS) +
+            if (version >= NIGHT_ONLY_VERSION) setOf(NIGHT_ONLY) else emptySet()
         readObject(names) { name ->
             task = when (name) {
                 TITLE -> task.copy(title = readString())
@@ -150,6 +153,7 @@ class BackupCodec(private val maxBytes: Long = MAX_BYTES) {
                 CREATED_AT -> task.copy(createdAt = readInstant())
                 ARCHIVED -> task.copy(archived = readBoolean())
                 SNOOZED_UNTIL -> task.copy(snoozedUntil = readNullable { readInstant() })
+                NIGHT_ONLY -> task.copy(nightOnly = readBoolean())
                 else -> task.copy(completions = readCompletions())
             }
         }
@@ -219,7 +223,10 @@ class BackupCodec(private val maxBytes: Long = MAX_BYTES) {
     companion object {
         const val MAX_MEGABYTES = 16
         const val MAX_BYTES = MAX_MEGABYTES * 1024L * 1024L
-        const val CURRENT_VERSION = 1
+        const val CURRENT_VERSION = 2
+        private const val FIRST_VERSION = 1
+        /** Issue #86 added [NIGHT_ONLY] to each task. */
+        private const val NIGHT_ONLY_VERSION = 2
         const val FORMAT_NAME = "task-nudge-backup"
         const val MIME_TYPE = "application/json"
         private const val FORMAT = "format"
@@ -236,6 +243,7 @@ class BackupCodec(private val maxBytes: Long = MAX_BYTES) {
         private const val CREATED_AT = "createdAt"
         private const val ARCHIVED = "archived"
         private const val SNOOZED_UNTIL = "snoozedUntil"
+        private const val NIGHT_ONLY = "nightOnly"
         private const val COMPLETIONS = "completions"
         private const val COMPLETED_AT = "completedAt"
         private const val LOCAL_DATE = "localDate"

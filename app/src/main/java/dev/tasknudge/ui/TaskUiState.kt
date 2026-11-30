@@ -49,3 +49,11 @@ data class TaskUiState(
     val saving get() = operation.state == OperationState.Saving
     val canSubmit get() = operation.state == OperationState.Idle || operation.state is OperationState.Failed
 }
+
+/** What the task editor submits; [recurrence] is the text as typed, in hours when [hourly]. */
+data class TaskDraft(
+    val title: String,
+    val recurrence: String,
+    val hourly: Boolean = false,
+    val nightOnly: Boolean = false,
+)

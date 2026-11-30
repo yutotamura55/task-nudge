@@ -5,7 +5,14 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [TaskEntity::class, CompletionEntity::class, ReminderStateEntity::class, ActiveReminderEntity::class, ReminderSettingsEntity::class], version = 3, exportSchema = true)
+@Database(
+    entities = [
+        TaskEntity::class, CompletionEntity::class, ReminderStateEntity::class,
+        ActiveReminderEntity::class, ReminderSettingsEntity::class,
+    ],
+    version = 4,
+    exportSchema = true,
+)
 abstract class TaskDatabase : RoomDatabase() {
     abstract fun dao(): TaskDao
     companion object {
@@ -32,6 +39,12 @@ abstract class TaskDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE tasks ADD COLUMN recurrenceHours INTEGER")
                 db.execSQL("DROP INDEX index_completions_taskId_localDate")
                 db.execSQL("CREATE UNIQUE INDEX index_completions_taskId_localDate_completedAt ON completions (taskId, localDate, completedAt)")
+            }
+        }
+        /** Issue #86: existing tasks stay ordinary tasks. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN nightOnly INTEGER NOT NULL DEFAULT 0")
             }
         }
     }
