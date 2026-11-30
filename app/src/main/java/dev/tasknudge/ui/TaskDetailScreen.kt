@@ -24,7 +24,8 @@ fun TaskDetailScreen(task: TaskSnapshot, canSubmit: Boolean, now: Instant, zone:
         item {
             Text(task.title, style = MaterialTheme.typography.headlineMedium)
             Text(taskStatus(task, now, zone), color = MaterialTheme.colorScheme.primary)
-            Text("${task.recurrenceHours?.let { "${it}時間ごと" } ?: "${task.recurrenceDays}日ごと"}・完了 ${task.completions.size}回")
+            val recurrence = task.recurrenceHours?.let { "${it}時間ごと" } ?: "${task.recurrenceDays}日ごと"
+            Text(listOfNotNull(recurrence, nightOnlyLabel(task), "完了 ${task.completions.size}回").joinToString("・"))
         }
         item {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {

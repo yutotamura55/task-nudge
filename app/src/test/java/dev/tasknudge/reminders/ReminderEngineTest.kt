@@ -198,6 +198,82 @@ class ReminderEngineTest {
         assertTrue(db.dao().activeReminders().isEmpty())
         assertNull(repo.snapshots.first().tasks.first { it.id == id }.snoozedUntil)
     }
+    // Issue #86: the clock starts at 10:00 in Tokyo; the default notification hours are 9 to 21.
+    @Test fun nightOnlyTaskIsNotifiedAfterTheNotificationHoursAndItsReminderStays() = runTest {
+        val night = repo.saveTask(null, "歯を磨く", nightOnly = true)
+        engine.evaluate()
+        assertEquals(0, gateway.posts)
+        clock.advance(Duration.ofHours(12)) // 22:00
+        engine.evaluate()
+        assertEquals(night, gateway.taskId)
+        val token = gateway.visibleToken
+        // Past the end of the notification hours, the shown reminder is kept rather than replaced.
+        clock.advance(Duration.ofMinutes(30)); engine.evaluate()
+        assertEquals(listOf(night), db.dao().activeReminders().map { it.taskId })
+        assertEquals(token, gateway.visibleToken)
+        assertEquals(1, gateway.posts)
+        assertEquals(0, gateway.cancels)
+    }
+    @Test fun ordinaryTaskKeepsTheNotificationHoursAtNight() = runTest {
+        repo.saveTask(null, "首")
+        clock.advance(Duration.ofHours(12)) // 22:00
+        engine.evaluate()
+        assertEquals(0, gateway.posts)
+    }
+    @Test fun nightOnlyReminderEndsAtMidnight() = runTest {
+        repo.saveTask(null, "歯を磨く", nightOnly = true)
+        clock.advance(Duration.ofHours(13)) // 23:00
+        engine.evaluate()
+        assertNotNull(gateway.visibleToken)
+        clock.advance(Duration.ofHours(1)); engine.evaluate()
+        assertNull(gateway.visibleToken); assertTrue(db.dao().activeReminders().isEmpty())
+    }
+    @Test fun evaluationOutsideHoursWakesAtNineInTheEveningForANightOnlyTask() = runTest {
+        repo.saveSettings(ReminderSettings(9, 18, 30))
+        val night = repo.saveTask(null, "歯を磨く", nightOnly = true)
+        clock.advance(Duration.ofHours(9)) // 19:00
+        engine.evaluate()
+        assertEquals(Instant.parse("2026-10-01T12:00:00Z"), scheduler.nextAlarm)
+        repo.setArchived(night, true)
+        engine.evaluate()
+        assertEquals(Instant.parse("2026-10-02T00:00:00Z"), scheduler.nextAlarm)
+    }
+    @Test fun evaluationAtNightKeepsTheIntervalForANightOnlyTask() = runTest {
+        repo.saveTask(null, "歯を磨く", nightOnly = true)
+        clock.advance(Duration.ofHours(12)) // 22:00
+        engine.evaluate()
+        assertEquals(clock.instant().plus(Duration.ofMinutes(30)), scheduler.nextAlarm)
+    }
+    @Test fun evaluationBeforeNineInTheEveningWakesAtNineForANightOnlyTask() = runTest {
+        repo.saveSettings(ReminderSettings(9, 21, 120))
+        repo.saveTask(null, "歯を磨く", nightOnly = true)
+        clock.advance(Duration.ofMinutes(10 * 60 + 30)) // 20:30
+        engine.evaluate()
+        assertEquals(Instant.parse("2026-10-01T12:00:00Z"), scheduler.nextAlarm)
+    }
+    @Test fun nineInTheEveningWakeStillWaitsForTheGlobalInterval() = runTest {
+        repo.saveSettings(ReminderSettings(9, 21, 120))
+        repo.saveTask(null, "首")
+        repo.saveTask(null, "歯を磨く", nightOnly = true)
+        clock.advance(Duration.ofHours(10)) // 20:00
+        engine.evaluate()
+        assertEquals(1, gateway.posts)
+        assertEquals(Instant.parse("2026-10-01T13:00:00Z"), scheduler.nextAlarm) // 22:00
+    }
+    @Test fun nightOnlyReminderIsReevaluatedAtMidnightWithALongInterval() = runTest {
+        repo.saveSettings(ReminderSettings(9, 21, 120))
+        repo.saveTask(null, "歯を磨く", nightOnly = true)
+        clock.advance(Duration.ofMinutes(13 * 60 + 30)) // 23:30
+        engine.evaluate()
+        assertEquals(1, gateway.posts)
+        assertEquals(Instant.parse("2026-10-01T15:00:00Z"), scheduler.nextAlarm)
+    }
+    @Test fun editingNightOnlyIsSaved() = runTest {
+        val id = repo.saveTask(null, "歯を磨く", nightOnly = true)
+        assertTrue(repo.snapshots.first().tasks.single().nightOnly)
+        repo.saveTask(id, "歯を磨く", nightOnly = false)
+        assertFalse(repo.snapshots.first().tasks.single().nightOnly)
+    }
     @Test fun quietHoursInvalidateActive() = runTest {
         repo.saveTask(null, "首"); engine.evaluate()
         repo.saveSettings(ReminderSettings(11, 21, 30)); engine.evaluate()

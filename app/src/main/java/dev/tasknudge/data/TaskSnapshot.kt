@@ -18,6 +18,7 @@ data class TaskSnapshot(
     val snoozedUntil: Instant?,
     val completions: List<CompletionRecord>,
     val recurrenceHours: Int? = null,
+    val nightOnly: Boolean = false,
 )
 
 data class AppSnapshot(val tasks: List<TaskSnapshot>, val settings: ReminderSettings, val permissionRequested: Boolean)
@@ -32,6 +33,7 @@ internal fun TaskWithCompletions.snapshot() = TaskSnapshot(
     completions = completions.sortedByDescending { it.completedAt }
         .map { CompletionRecord(it.id, Instant.ofEpochMilli(it.completedAt), LocalDate.parse(it.localDate)) },
     recurrenceHours = task.recurrenceHours,
+    nightOnly = task.nightOnly,
 )
 
 internal fun ReminderSettingsEntity.core() = ReminderSettings(startHour, endHour, intervalMinutes)
@@ -49,6 +51,7 @@ fun TaskSnapshot.reminderTask(today: LocalDate): ReminderTask {
         lastCompletedDate = latest?.localDate,
         completedToday = completions.any { it.localDate == today },
         snoozedUntil = snoozedUntil,
+        nightOnly = nightOnly,
     )
 }
 
@@ -66,6 +69,7 @@ internal fun TaskWithCompletions.reminderTask(today: LocalDate): ReminderTask {
         lastCompletedDate = latest?.localDate?.let(LocalDate::parse),
         completedToday = completions.any { it.localDate == todayText },
         snoozedUntil = task.snoozedUntil?.let(Instant::ofEpochMilli),
+        nightOnly = task.nightOnly,
     )
 }
 
@@ -78,6 +82,7 @@ internal fun TaskWithCompletions.backupTask() = BackupTask(
     snoozedUntil = task.snoozedUntil?.let(Instant::ofEpochMilli),
     completions = completions.sortedWith(compareBy({ it.completedAt }, { it.localDate }))
         .map { BackupCompletion(Instant.ofEpochMilli(it.completedAt), LocalDate.parse(it.localDate)) },
+    nightOnly = task.nightOnly,
 )
 
 internal fun BackupCompletion.entity(taskId: Long) =
@@ -90,4 +95,5 @@ internal fun BackupTask.entity() = TaskEntity(
     createdAt = createdAt.toEpochMilli(),
     archived = archived,
     snoozedUntil = snoozedUntil?.toEpochMilli(),
+    nightOnly = nightOnly,
 )

@@ -128,8 +128,8 @@ fun TaskNudgeApp(
                     when {
                         snapshot == null && state.loading -> LoadingIndicator()
                         snapshot == null -> Text("データを表示できません。再読み込みしてください。", modifier = Modifier.padding(16.dp))
-                        screen is Route.Editor -> EditorRoute(task, snapshot, state) { title, recurrence, hourly ->
-                            vm.saveTask(screen.taskId, title, recurrence, owner, hourly)
+                        screen is Route.Editor -> EditorRoute(task, snapshot, state) { draft ->
+                            vm.saveTask(screen.taskId, draft, owner)
                         }
                         screen == Route.Bulk -> TaskBulkEditorScreen(state) { text, recurrence -> vm.saveTasks(text, recurrence, owner) }
                         screen == Route.Settings -> SettingsScreen(
@@ -246,7 +246,7 @@ private fun LoadingIndicator() {
 
 /** A committed new task may appear in the observed data later; say so instead of offering another save. */
 @Composable
-private fun EditorRoute(task: TaskSnapshot?, snapshot: AppSnapshot, state: TaskUiState, onSave: (String, String, Boolean) -> Unit) {
+private fun EditorRoute(task: TaskSnapshot?, snapshot: AppSnapshot, state: TaskUiState, onSave: (TaskDraft) -> Unit) {
     val savedId = ((state.operation.state as? OperationState.Committed)?.result as? OperationResult.TaskSaved)?.id
     if (savedId != null && snapshot.tasks.none { it.id == savedId }) Text("保存済み・データ表示待ち", modifier = Modifier.padding(16.dp))
     TaskEditorScreen(task, state, onSave)

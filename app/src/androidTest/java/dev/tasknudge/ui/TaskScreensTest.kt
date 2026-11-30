@@ -771,6 +771,18 @@ class TaskScreensTest {
         }
         assertEquals(1, repo.data.value.tasks.single().recurrenceDays)
     }
+    // Issue #86
+    @Test fun taskEditorSavesNightOnlyAndDetailShowsIt() {
+        val repo = ScreenRepository()
+        launch(repo)
+        compose.onNodeWithContentDescription("タスクを追加").performClick()
+        compose.onNodeWithText("タイトル").performTextInput("歯を磨く")
+        dismissKeyboard()
+        compose.onNodeWithText("夜だけ通知する").performScrollTo().performClick()
+        tapSave()
+        compose.waitUntil(10_000) { repo.data.value.tasks.singleOrNull()?.nightOnly == true }
+        compose.onNodeWithText("1日ごと・夜だけ通知（21〜24時）・完了 0回").assertIsDisplayed()
+    }
     @Test fun notificationRoutesToDetailAndMissingTaskReturnsSafely() {
         val repo = ScreenRepository(listOf(sampleTask())); launch(repo, initial = 1)
         compose.onNodeWithText("実行履歴（1回）").assertIsDisplayed()
@@ -816,12 +828,12 @@ private class ScreenRepository(tasks: List<TaskSnapshot> = emptyList(), private 
     var gate: CompletableDeferred<Unit>? = null
     val data = MutableStateFlow(AppSnapshot(tasks, ReminderSettings(), false))
     override val snapshots = data
-    override suspend fun saveTask(id: Long?, title: String, recurrenceDays: Int, recurrenceHours: Int?): Long {
+    override suspend fun saveTask(id: Long?, title: String, recurrenceDays: Int, recurrenceHours: Int?, nightOnly: Boolean): Long {
         saveCalls++
         gate?.await()
         val taskId = id ?: (data.value.tasks.maxOfOrNull { it.id } ?: 0) + 1
-        val task = data.value.tasks.find { it.id == taskId }?.copy(title = title, recurrenceDays = recurrenceDays, recurrenceHours = recurrenceHours)
-            ?: TaskSnapshot(taskId, title, recurrenceDays, false, Instant.now(), null, emptyList(), recurrenceHours)
+        val task = data.value.tasks.find { it.id == taskId }?.copy(title = title, recurrenceDays = recurrenceDays, recurrenceHours = recurrenceHours, nightOnly = nightOnly)
+            ?: TaskSnapshot(taskId, title, recurrenceDays, false, Instant.now(), null, emptyList(), recurrenceHours, nightOnly)
         pendingTask = task
         if (publishSaves) data.value = data.value.copy(tasks = data.value.tasks.filterNot { it.id == taskId } + task)
         return taskId

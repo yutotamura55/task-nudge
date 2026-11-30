@@ -142,7 +142,10 @@ private fun TaskRow(task: TaskSnapshot, canSubmit: Boolean, now: Instant, zone: 
         Column(modifier) {
             Text(task.title, style = MaterialTheme.typography.titleMedium, maxLines = if (largeText) 3 else 2, overflow = TextOverflow.Ellipsis)
             Text(taskStatus(task, now, zone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            Text("完了 ${task.completions.size}回", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                listOfNotNull(nightOnlyLabel(task), "完了 ${task.completions.size}回").joinToString("・"),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
     val completeAction: @Composable () -> Unit = {

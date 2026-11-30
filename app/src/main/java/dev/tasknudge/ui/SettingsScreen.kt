@@ -46,6 +46,7 @@ fun SettingsScreen(content: SettingsContent, state: TaskUiState, actions: Settin
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = state.settingsError != null, supportingText = { Text("${startHourRange.first}〜${startHourRange.last}時") })
         OutlinedTextField(end, { end = it }, modifier = Modifier.fillMaxWidth(), label = { Text("終了（時）") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = state.settingsError != null, supportingText = { Text("${endHourRange.first}〜${endHourRange.last}時。終了時刻は含みません。24時は一日の終わりです。") })
+        Text("「夜だけ通知」にしたタスクは、この時間に関係なく${NIGHT_START_HOUR}時から24時まで通知します。", style = MaterialTheme.typography.bodyMedium)
         Text("通知の間隔", style = MaterialTheme.typography.titleMedium)
         // Wrap chips on narrow screens or when fonts are enlarged.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

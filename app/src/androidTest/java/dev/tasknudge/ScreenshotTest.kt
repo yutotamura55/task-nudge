@@ -128,6 +128,25 @@ class ScreenshotTest {
         }
     }
 
+    // Issue #86
+    @Test fun nightOnlyScreenshotsShowTheListRowAndTheEditor() = runBlocking {
+        val repository = app.container.repository
+        repository.saveTask(null, "首のストレッチ", 1)
+        repository.saveTask(null, "歯を磨く", 1, nightOnly = true)
+        launchMain {
+            waitForAddFabVisible()
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText("歯を磨く"))
+            compose.onNodeWithText("夜だけ通知（21〜24時）・完了 0回").assertIsDisplayed()
+            capture("night-only-list")
+            compose.onNodeWithText("歯を磨く").performClick()
+            compose.onNodeWithText("1日ごと・夜だけ通知（21〜24時）・完了 0回").assertIsDisplayed()
+            compose.onNodeWithText("編集").performClick()
+            compose.onNodeWithText("夜だけ通知する").performScrollTo().assertIsDisplayed()
+            compose.onNode(isToggleable()).assertIsOn()
+            capture("night-only-editor")
+        }
+    }
+
     @Test fun nextDueSortScreenshotShowsTheChosenOrder() = runBlocking {
         val repository = app.container.repository
         val stretch = repository.saveTask(null, "首のストレッチ", 1)

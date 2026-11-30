@@ -26,7 +26,7 @@ class BackupCodecTest {
             )),
             BackupTask(
                 "水を飲む 💧", 1, 2, Instant.parse("2026-09-30T00:00:00.123Z"),
-                true, Instant.parse("2026-10-29T00:00:00Z"), emptyList(),
+                true, Instant.parse("2026-10-29T00:00:00Z"), emptyList(), nightOnly = true,
             ),
         ),
     )
@@ -48,7 +48,7 @@ class BackupCodecTest {
         val header = listOf(
             "{",
             "  \"format\": \"task-nudge-backup\",",
-            "  \"version\": 1,",
+            "  \"version\": 2,",
             "  \"exportedAt\": \"2026-10-28T03:00:00Z\",",
         ).joinToString("\n")
         assertTrue(written, written.startsWith(header))
@@ -62,9 +62,25 @@ class BackupCodecTest {
             assertEquals(other, BackupProblem.NOT_A_BACKUP, problem(other))
         }
         // A newer file may hold fields this version does not know.
-        val newer = text().replace("\"version\": 1", "\"version\": 2").replace("\"tasks\"", "\"future\"")
+        val newer = text().replace("\"version\": 2", "\"version\": 3").replace("\"tasks\"", "\"future\"")
         assertEquals(BackupProblem.NEWER_VERSION, problem(newer))
-        assertEquals(BackupProblem.MALFORMED, problem(text().replace("\"version\": 1", "\"version\": 0")))
+        assertEquals(BackupProblem.MALFORMED, problem(text().replace("\"version\": 2", "\"version\": 0")))
+    }
+
+    // Issue #86 added nightOnly in version 2. A version 1 file has no such key and holds ordinary tasks.
+    @Test fun readsVersionOneFilesAsOrdinaryTasks() {
+        val versionOne = text().replace("\"version\": 2", "\"version\": 1")
+            .replace(",\n      \"nightOnly\": false", "").replace(",\n      \"nightOnly\": true", "")
+        assertFalse(versionOne, versionOne.contains("nightOnly"))
+        assertEquals(backup.copy(tasks = backup.tasks.map { it.copy(nightOnly = false) }), read(versionOne))
+    }
+
+    @Test fun nightOnlyKeyBelongsOnlyToVersionTwo() {
+        val written = text()
+        assertTrue(written, written.contains("\"nightOnly\": true"))
+        assertEquals(BackupProblem.MALFORMED, problem(written.replace("\"version\": 2", "\"version\": 1")))
+        assertEquals(BackupProblem.MALFORMED, problem(written.replace(",\n      \"nightOnly\": true", "")))
+        assertEquals(BackupProblem.MALFORMED, problem(written.replace("\"nightOnly\": true", "\"nightOnly\": 1")))
     }
 
     @Test fun rejectsAnythingTheWriterWouldNotProduce() {

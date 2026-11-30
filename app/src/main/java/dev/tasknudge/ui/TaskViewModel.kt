@@ -87,16 +87,21 @@ class TaskViewModel(
         }
     }
 
-    fun saveTask(id: Long?, title: String, recurrence: String, sessionId: Long = state.value.operation.sessionId, hourly: Boolean = false) {
+    fun saveTask(id: Long?, draft: TaskDraft, sessionId: Long = state.value.operation.sessionId) {
         if (!canSubmit(sessionId)) return
-        val value = recurrence.toIntOrNull()
-        val titleError = titleError(title)
+        val hourly = draft.hourly
+        val value = draft.recurrence.toIntOrNull()
+        val titleError = titleError(draft.title)
         val recurrenceError = recurrenceError(value, hourly)
         mutableState.update { it.copy(titleError = titleError?.message(), recurrenceError = recurrenceError?.message()) }
         if (titleError != null || recurrenceError != null) return
         // Hourly tasks keep the daily column at its default value.
-        val input = validateTaskInput(title, if (hourly) 1 else value!!)
-        mutate(sessionId) { OperationResult.TaskSaved(repository.saveTask(id, input.title, input.recurrenceDays, if (hourly) value else null)) }
+        val input = validateTaskInput(draft.title, if (hourly) 1 else value!!)
+        mutate(sessionId) {
+            val hours = if (hourly) value else null
+            val savedId = repository.saveTask(id, input.title, input.recurrenceDays, hours, draft.nightOnly)
+            OperationResult.TaskSaved(savedId)
+        }
     }
 
     fun saveTasks(text: String, recurrence: String, sessionId: Long = state.value.operation.sessionId) {

@@ -11,6 +11,7 @@ data class TaskEntity(
     val createdAt: Long,
     val archived: Boolean = false,
     val snoozedUntil: Long? = null,
+    @ColumnInfo(defaultValue = "0") val nightOnly: Boolean = false,
 )
 @Entity(tableName = "completions", foreignKeys = [ForeignKey(entity = TaskEntity::class, parentColumns = ["id"], childColumns = ["taskId"], onDelete = ForeignKey.CASCADE)], indices = [Index("taskId"), Index(value = ["taskId", "localDate", "completedAt"], unique = true)])
 data class CompletionEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val taskId: Long, val completedAt: Long, val localDate: String)
