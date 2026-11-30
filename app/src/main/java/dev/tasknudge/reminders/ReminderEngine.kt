@@ -195,8 +195,16 @@ class ReminderEngine(
         val interval = Duration.ofMinutes(settings.intervalMinutes.toLong())
         val due = lastNotifiedAt?.let { Instant.ofEpochMilli(it).plus(interval) }
         val next = if (due != null && now.isBefore(due)) due else now.plus(interval)
-        // Night-only reminders end with the day; evaluating then removes them on time.
-        return if (nightOpen) minOf(next, nextStartOfHour(now, zone, 0)) else next
+        return when {
+            // Night-only reminders end with the day; evaluating then removes them on time.
+            nightOpen -> minOf(next, nextStartOfHour(now, zone, 0))
+            // Night-only tasks become eligible at 21:00, but the global interval still applies.
+            nightOnlyTasks -> {
+                val nightStart = nextStartOfHour(now, zone, NIGHT_START_HOUR)
+                minOf(next, maxOf(nightStart, due ?: nightStart))
+            }
+            else -> next
+        }
     }
 
     /** The next time the local clock in [zone] reads [hour]:00 after [now], today or tomorrow. */

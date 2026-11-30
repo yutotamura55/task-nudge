@@ -244,6 +244,22 @@ class ReminderEngineTest {
         engine.evaluate()
         assertEquals(clock.instant().plus(Duration.ofMinutes(30)), scheduler.nextAlarm)
     }
+    @Test fun evaluationBeforeNineInTheEveningWakesAtNineForANightOnlyTask() = runTest {
+        repo.saveSettings(ReminderSettings(9, 21, 120))
+        repo.saveTask(null, "歯を磨く", nightOnly = true)
+        clock.advance(Duration.ofMinutes(10 * 60 + 30)) // 20:30
+        engine.evaluate()
+        assertEquals(Instant.parse("2026-10-01T12:00:00Z"), scheduler.nextAlarm)
+    }
+    @Test fun nineInTheEveningWakeStillWaitsForTheGlobalInterval() = runTest {
+        repo.saveSettings(ReminderSettings(9, 21, 120))
+        repo.saveTask(null, "首")
+        repo.saveTask(null, "歯を磨く", nightOnly = true)
+        clock.advance(Duration.ofHours(10)) // 20:00
+        engine.evaluate()
+        assertEquals(1, gateway.posts)
+        assertEquals(Instant.parse("2026-10-01T13:00:00Z"), scheduler.nextAlarm) // 22:00
+    }
     @Test fun nightOnlyReminderIsReevaluatedAtMidnightWithALongInterval() = runTest {
         repo.saveSettings(ReminderSettings(9, 21, 120))
         repo.saveTask(null, "歯を磨く", nightOnly = true)
